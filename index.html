@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MathLab · 高等数学自适应学习系统</title>
+<link rel="stylesheet" href="assets/katex/katex.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">∫</div>
+      <div class="brand-text">
+        <div class="brand-name">MathLab</div>
+        <div class="brand-sub">高等数学 · 自适应学习</div>
+      </div>
+    </div>
+    <nav id="nav">
+      <a href="#/home" class="nav-item" data-nav="home"><span class="nav-ico">◈</span>学习主页</a>
+      <a href="#/dashboard" class="nav-item" data-nav="dashboard"><span class="nav-ico">◔</span>学情仪表盘</a>
+      <a href="#/review" class="nav-item" data-nav="review"><span class="nav-ico">↻</span>复习与错题<span id="review-badge" class="badge hidden"></span></a>
+      <a href="#/exam" class="nav-item" data-nav="exam"><span class="nav-ico">⏱</span>应试模拟</a>
+      <a href="#/placement" class="nav-item" data-nav="placement"><span class="nav-ico">◎</span>摸底测试</a>
+      <div class="nav-divider"></div>
+      <div class="nav-caption">课程目录</div>
+      <div id="chapter-nav"></div>
+      <div class="nav-divider"></div>
+      <a href="#/settings" class="nav-item" data-nav="settings"><span class="nav-ico">⚙</span>设置与数据</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div id="streak-box" class="streak-box"></div>
+    </div>
+  </aside>
+  <div id="main">
+    <header id="topbar">
+      <button id="menu-toggle" class="icon-btn" title="菜单">☰</button>
+      <div id="topbar-title" class="topbar-title">学习主页</div>
+      <div class="topbar-right">
+        <div id="state-badge" class="state-badge" title="系统根据你最近的答题正确率与用时实时判断学习状态"></div>
+        <div id="today-progress" class="today-progress" title="今日做题进度"></div>
+        <button id="theme-toggle" class="icon-btn" title="切换深浅色">◐</button>
+      </div>
+    </header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<script src="assets/katex/katex.min.js"></script>
+<script src="assets/katex/contrib/auto-render.min.js"></script>
+<script src="data/ch1.js"></script>
+<script src="data/ch2.js"></script>
+<script src="data/ch3.js"></script>
+<script src="data/ch4.js"></script>
+<script src="data/ch5.js"></script>
+<script src="data/ch6.js"></script>
+<script src="data/ch7.js"></script>
+<script src="data/ch8.js"></script>
+<script src="data/ch9.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

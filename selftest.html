@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>selftest-pending</title>
+<link rel="stylesheet" href="assets/katex/katex.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand"><div class="brand-mark">∫</div><div class="brand-text"><div class="brand-name">MathLab</div><div class="brand-sub">高等数学 · 自适应学习</div></div></div>
+    <nav id="nav">
+      <a href="#/home" class="nav-item" data-nav="home">学习主页</a>
+      <a href="#/dashboard" class="nav-item" data-nav="dashboard">学情仪表盘</a>
+      <a href="#/review" class="nav-item" data-nav="review">复习与错题<span id="review-badge" class="badge hidden"></span></a>
+      <a href="#/exam" class="nav-item" data-nav="exam">应试模拟</a>
+      <a href="#/placement" class="nav-item" data-nav="placement">摸底测试</a>
+      <div class="nav-divider"></div><div class="nav-caption">课程目录</div>
+      <div id="chapter-nav"></div>
+      <div class="nav-divider"></div>
+      <a href="#/settings" class="nav-item" data-nav="settings">设置与数据</a>
+    </nav>
+    <div class="sidebar-foot"><div id="streak-box" class="streak-box"></div></div>
+  </aside>
+  <div id="main">
+    <header id="topbar">
+      <button id="menu-toggle" class="icon-btn">☰</button>
+      <div id="topbar-title" class="topbar-title">学习主页</div>
+      <div class="topbar-right">
+        <div id="state-badge" class="state-badge"></div>
+        <div id="today-progress" class="today-progress"></div>
+        <button id="theme-toggle" class="icon-btn">◐</button>
+      </div>
+    </header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<pre id="test-output" style="padding:20px;font-size:13px;white-space:pre-wrap"></pre>
+<script>
+window.__errors = [];
+window.addEventListener("error", e => { window.__errors.push(String(e.message) + " @ " + (e.filename||"") + ":" + (e.lineno||"")); });
+</script>
+<script src="assets/katex/katex.min.js"></script>
+<script src="assets/katex/contrib/auto-render.min.js"></script>
+<script src="data/ch1.js"></script>
+<script src="data/ch2.js"></script>
+<script src="data/ch3.js"></script>
+<script src="data/ch4.js"></script>
+<script src="data/ch5.js"></script>
+<script src="data/ch6.js"></script>
+<script src="data/ch7.js"></script>
+<script src="data/ch8.js"></script>
+<script src="data/ch9.js"></script>
+<script src="app.js"></script>
+<script>
+(function () {
+  const out = [];
+  const log = (ok, msg) => out.push((ok ? "PASS " : "FAIL ") + msg);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const M = window.__MATHLAB__;
+  async function run() {
+    try {
+      log(!!M, "引擎接口存在");
+      log(M.COURSE.length >= 1, "课程章节数 = " + M.COURSE.length);
+      const qids = Object.keys(M.EX);
+      log(qids.length >= 50, "习题总数 = " + qids.length);
+      /* 判题器测试 */
+      const cq = qids.map(id => M.EX[id]).find(q => q.type === "choice");
+      if (cq) {
+        log(M.grade(cq, cq.answer) === true, "choice 判对");
+        log(M.grade(cq, (cq.answer + 1) % 4) === false, "choice 判错");
+      }
+      const nq = qids.map(id => M.EX[id]).find(q => q.type === "numeric");
+      if (nq) {
+        log(M.grade(nq, String(nq.answer)) === true, "numeric 判对");
+        log(M.grade(nq, "abc") === false, "numeric 非法输入判错");
+        log(M.grade(nq, nq.answer + "/1") === true, "numeric 分数输入判对");
+      }
+      const fq = qids.map(id => M.EX[id]).find(q => q.type === "fill");
+      if (fq) {
+        const acc = Array.isArray(fq.answer) ? fq.answer[0] : fq.answer;
+        log(M.grade(fq, acc) === true, "fill 判对");
+        log(M.grade(fq, "错误答案xyz") === false, "fill 判错");
+      }
+      /* 主页渲染 */
+      location.hash = "#/home"; await sleep(80);
+      log(document.querySelector("#view").textContent.includes("今日动态任务"), "主页渲染");
+      log(document.querySelectorAll("#chapter-nav .ch-nav-item").length === M.COURSE.length, "侧栏章节导航");
+      /* 讲解页渲染 + KaTeX */
+      const sec = M.COURSE[0].sections[0];
+      location.hash = "#/learn/" + sec.id; await sleep(120);
+      log(document.querySelectorAll("#view .katex").length > 0, "KaTeX 公式渲染 (" + document.querySelectorAll("#view .katex").length + " 个)");
+      log(document.querySelector("#view").textContent.includes("典型例题"), "例题区渲染");
+      /* 端到端练习流程 */
+      const qs = sec.exercises.slice(0, 2);
+      const histBefore = M.state.history.length;
+      M.startSession({ mode: "practice", secId: sec.id, title: "自测", total: 2, fixed: qs.map(q => q.id), pool: qs.map(q => q.id) });
+      await sleep(60);
+      for (let i = 0; i < 2; i++) {
+        const q = M.EX[qs[i].id];
+        if (q.type === "choice") {
+          const opt = document.querySelector('.option[data-i="' + q.answer + '"]');
+          log(!!opt, "第" + (i + 1) + "题选项存在");
+          opt && opt.click();
+        } else {
+          const inp = document.querySelector("#ans-input");
+          inp.value = q.type === "numeric" ? String(q.answer) : (Array.isArray(q.answer) ? q.answer[0] : q.answer);
+          inp.dispatchEvent(new Event("input"));
+        }
+        await sleep(30);
+        document.querySelector("#submit-btn").click();
+        await sleep(60);
+        log(!!document.querySelector(".feedback.ok"), "第" + (i + 1) + "题判题反馈正确");
+        document.querySelector("#next-btn").click();
+        await sleep(60);
+      }
+      log(M.state.history.length === histBefore + 2, "答题记录写入 (" + M.state.history.length + ")");
+      log(document.querySelector("#view").textContent.includes("本次训练总结"), "训练总结页");
+      /* 仪表盘 */
+      location.hash = "#/dashboard"; await sleep(150);
+      log(!!document.querySelector("#radar"), "雷达图 canvas");
+      log(document.querySelector("#view").textContent.includes("知识点掌握度明细"), "掌握度明细表");
+      /* 考试配置页 */
+      location.hash = "#/exam"; await sleep(80);
+      log(!!document.querySelector("#start-exam"), "应试模拟配置页");
+      /* 完整考试流程 */
+      document.querySelector("#exam-scope").value = M.COURSE[0].id;
+      document.querySelector("#exam-n").value = "8";
+      document.querySelector("#start-exam").click(); await sleep(80);
+      log(!!document.querySelector("#exam-clock"), "考试计时器启动");
+      const examTotal = M.session.total;
+      for (let k = 0; k < examTotal; k++) {
+        const q = M.EX[M.session.fixed[M.session.examIdx]];
+        if (q.type === "choice") {
+          const opt = document.querySelector('.option[data-i="' + q.answer + '"]');
+          opt && opt.click();
+        } else {
+          const inp = document.querySelector("#ans-input");
+          inp.value = q.type === "numeric" ? String(q.answer) : (Array.isArray(q.answer) ? q.answer[0] : q.answer);
+          inp.dispatchEvent(new Event("input"));
+        }
+        await sleep(20);
+        document.querySelector("#exam-next").click(); await sleep(30);
+      }
+      document.querySelector("#exam-finish").click(); await sleep(40);
+      const finishBtn = Array.from(document.querySelectorAll("#modal-btns .btn")).find(b => b.textContent.includes("交卷"));
+      log(!!finishBtn, "交卷确认弹窗");
+      finishBtn && finishBtn.click(); await sleep(100);
+      log(document.querySelector("#view").textContent.includes("考试成绩单"), "考试成绩单渲染");
+      log(document.querySelector("#view").textContent.includes("8 / 8"), "考试满分判定");
+      /* 完整摸底流程 */
+      location.hash = "#/placement"; await sleep(60);
+      document.querySelector("#begin-placement").click(); await sleep(60);
+      const pTotal = M.session.total;
+      for (let k = 0; k < pTotal; k++) {
+        const q = M.EX[M.session.fixed[M.session.done]];
+        if (q.type === "choice") {
+          const opt = document.querySelector('.option[data-i="' + q.answer + '"]');
+          opt && opt.click();
+        } else {
+          const inp = document.querySelector("#ans-input");
+          inp.value = q.type === "numeric" ? String(q.answer) : (Array.isArray(q.answer) ? q.answer[0] : q.answer);
+          inp.dispatchEvent(new Event("input"));
+        }
+        await sleep(20);
+        document.querySelector("#submit-btn").click(); await sleep(40);
+        document.querySelector("#next-btn").click(); await sleep(40);
+      }
+      log(document.querySelector("#view").textContent.includes("摸底测试结果"), "摸底结果页渲染");
+      log(M.state.profile.placementDone === true, "摸底画像已写入");
+      /* 复习队列（故意答错一题） */
+      const rq = M.COURSE[0].sections[0].exercises[0];
+      M.startSession({ mode: "practice", secId: rq._sec, title: "错题测试", total: 1, fixed: [rq.id], pool: [rq.id] });
+      await sleep(50);
+      if (rq.type === "choice") {
+        const wrongOpt = document.querySelector('.option[data-i="' + ((rq.answer + 1) % 4) + '"]');
+        wrongOpt && wrongOpt.click();
+      } else {
+        const inp = document.querySelector("#ans-input");
+        inp.value = rq.type === "numeric" ? String(rq.answer + 12345) : "错误答案xyz";
+        inp.dispatchEvent(new Event("input"));
+      }
+      await sleep(20);
+      document.querySelector("#submit-btn").click(); await sleep(50);
+      log(!!document.querySelector(".feedback.no"), "错题反馈");
+      log(!!M.state.review[rq.id], "错题进入复习队列");
+      document.querySelector("#next-btn").click(); await sleep(50);
+      location.hash = "#/review"; await sleep(60);
+      log(document.querySelector("#view").textContent.includes("错题本"), "错题本页面");
+      /* 教练处方导入闭环 */
+      location.hash = "#/dashboard"; await sleep(100);
+      document.querySelector("#import-coach").click(); await sleep(40);
+      const cta = document.querySelector("#coach-text");
+      log(!!cta, "处方导入弹窗");
+      if (cta) {
+        cta.value = '{"bias":1,"focus":[],"daily":14,"message":"自测处方","days":7}';
+        const applyBtn = Array.from(document.querySelectorAll("#modal-btns .btn")).find(b => b.textContent.includes("应用处方"));
+        applyBtn && applyBtn.click(); await sleep(60);
+        log(M.state.coach && M.state.coach.daily === 14 && M.state.coach.bias === 1, "处方写入状态");
+        log(M.computePlan().newTarget >= 8, "每日计划按处方与周末/工作日系数调整 (" + M.computePlan().newTarget + ")");
+        log(M.state.adjustments.some(a => a.kind === "coach"), "处方记录进调整日志");
+      }
+      /* 期末冲刺模式 */
+      M.state.profile.exam = { name: "期末考试", date: "2027-01-09", scope: ["ch1", "ch2", "ch3", "ch4", "ch5", "ch6"], start: Date.now(), totalDays: 40 };
+      M.save();
+      location.hash = "#/home"; await sleep(80);
+      log(document.querySelector("#view").textContent.includes("期末考试倒计时"), "主页倒计时卡片");
+      log(document.querySelector("#view").textContent.includes("不考"), "范围外章节标记不考");
+      location.hash = "#/placement"; await sleep(50);
+      document.querySelector("#begin-placement").click(); await sleep(50);
+      log(M.session && M.session.fixed.every(id => ["ch1", "ch2", "ch3", "ch4", "ch5", "ch6"].includes(M.EX[id]._ch)), "摸底锁定考试范围");
+      location.hash = "#/exam"; await sleep(60);
+      const scopeSel = document.querySelector("#exam-scope");
+      log(scopeSel && scopeSel.value === "exam", "模拟默认期末范围");
+      document.querySelector("#start-exam").click(); await sleep(60);
+      log(M.session && M.session.fixed.every(id => ["ch1", "ch2", "ch3", "ch4", "ch5", "ch6"].includes(M.EX[id]._ch)), "模拟卷只出范围题");
+      /* 工作日自动识别 + 手动覆盖 */
+      const tk = (() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })();
+      M.state.profile.dayOverrides = { [tk]: "off" }; M.save();
+      const planOff = M.computePlan();
+      M.state.profile.dayOverrides[tk] = "work"; M.save();
+      const planWork = M.computePlan();
+      log(planOff.newTarget > planWork.newTarget, "日期覆盖生效（休息日档 " + planOff.newTarget + " > 工作日档 " + planWork.newTarget + "）");
+      log(planOff.reason.includes("手动指定"), "覆盖来源标注");
+      delete M.state.profile.dayOverrides[tk]; M.save();
+      log(M.computePlan().reason.includes("自动识别"), "无覆盖时自动识别");
+      /* 设置页日期覆盖 UI */
+      location.hash = "#/settings"; await sleep(60);
+      log(!!document.querySelector("#ov-add"), "设置页日期覆盖界面");
+      document.querySelector("#ov-date").value = "2027-01-01";
+      document.querySelector("#ov-type").value = "off";
+      document.querySelector("#ov-add").click(); await sleep(50);
+      log(M.state.profile.dayOverrides["2027-01-01"] === "off", "UI 添加覆盖日期");
+      const delBtn = document.querySelector('[data-ovdel="2027-01-01"]');
+      log(!!delBtn, "覆盖列表显示");
+      delBtn && delBtn.click(); await sleep(50);
+      log(!M.state.profile.dayOverrides["2027-01-01"], "UI 删除覆盖日期");
+      /* 本地 AI 教练（模拟 fetch） */
+      M.state.settings.ai = { enabled: true, endpoint: "http://localhost:11434/v1", model: "test-model", key: "" }; M.save();
+      const origFetch = window.fetch;
+      window.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: '处方如下：{"bias":-1,"focus":["极限运算"],"daily":9,"message":"AI测试处方","days":5}' } }] }) });
+      location.hash = "#/dashboard"; await sleep(60);
+      const aacBtn = document.querySelector("#ask-ai-coach");
+      log(!!aacBtn, "AI 教练按钮出现");
+      if (aacBtn) { aacBtn.click(); await sleep(250); }
+      log(M.state.coach && M.state.coach.daily === 9 && M.state.coach.bias === -1, "AI 处方自动应用");
+      window.fetch = origFetch;
+      /* 运行时错误 */
+      log(window.__errors.length === 0, "运行时 JS 错误数 = " + window.__errors.length + (window.__errors.length ? " :: " + window.__errors.slice(0, 5).join(" | ") : ""));
+    } catch (e) {
+      log(false, "异常: " + (e && e.stack || e));
+    }
+    const fails = out.filter(l => l.startsWith("FAIL")).length;
+    document.getElementById("test-output").textContent = out.join("\n") + "\n== " + (fails ? fails + " FAILED" : "ALL PASS") + " ==";
+    document.title = fails ? "selftest-FAIL-" + fails : "selftest-ALL-PASS";
+  }
+  window.addEventListener("load", () => setTimeout(run, 100));
+})();
+</script>
+</body>
+</html>
