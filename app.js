@@ -514,9 +514,20 @@ function submitPractice() {
       '<div class="sol prose">' + q.solution + '</div>' +
     '</div>';
   typeset(fb);
-  if (aiEnabled() && (session.mode === "practice" || session.mode === "review")) {
-    fb.insertAdjacentHTML("beforeend", '<div class="btn-row" style="margin-top:10px"><button class="btn btn-sm" id="ai-explain-btn">🤖 让本地 AI 给我讲这道题</button></div><div id="ai-explain-box"></div>');
-    $("#ai-explain-btn").onclick = () => aiExplain(q, q.type === "choice" ? "ABCD"[ans] : ans, $("#ai-explain-box"), $("#ai-explain-btn"));
+  if (session.mode === "practice" || session.mode === "review") {
+    const canLocal = aiEnabled();
+    fb.insertAdjacentHTML("beforeend",
+      '<div class="btn-row" style="margin-top:10px">' +
+        (canLocal ? '<button class="btn btn-sm btn-purple" id="ai-explain-btn">🤖 让本地 AI 给我讲这道题</button>' : "") +
+        '<button class="btn btn-sm" id="copy-ai-btn">📋 复制本题去问 AI 教练</button>' +
+      '</div><div id="ai-explain-box"></div>');
+    if (canLocal) $("#ai-explain-btn").onclick = () => aiExplain(q, q.type === "choice" ? "ABCD"[ans] : ans, $("#ai-explain-box"), $("#ai-explain-btn"));
+    $("#copy-ai-btn").onclick = async () => {
+      const txt = askCoachText(q, ans, ok);
+      const done = await copyText(txt);
+      if (done) toast("已复制！粘贴到 AI 教练对话（比如我们的聊天）发送即可");
+      else modal("手动复制", '<p class="muted small">浏览器限制了自动复制，请全选下方文本手动复制：</p><textarea class="code" style="height:220px" onclick="this.select()">' + esc(txt) + '</textarea>');
+    };
   }
   $("#next-btn").onclick = () => {
     if (session.mode === "placement" && session.done >= session.total) { finishPlacement(); return; }
@@ -1197,6 +1208,28 @@ async function askAICoach(btn) {
     modal("AI 教练调用失败", '<p>' + esc(e.message) + '</p><p class="muted small">提示：本页若部署在 https（如 GitHub Pages），请求 http://localhost 属于本地回环，Chrome/Edge 通常允许，但模型服务必须配置 CORS 允许本页来源。</p>');
   } finally {
     btn.disabled = false; btn.textContent = old;
+  }
+}
+function askCoachText(q, userAns, ok) {
+  const strip = s => String(s).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return "请给我讲解这道我刚做的高等数学题（我是零基础初学者）：\n\n【题目】" + strip(q.stem) +
+    (q.options ? "\n【选项】" + q.options.map((o, i) => "ABCD"[i] + ". " + strip(o)).join("　") : "") +
+    "\n【我的作答】" + (q.type === "choice" ? "ABCD"[userAns] : userAns) + "（" + (ok ? "答对了" : "答错了") + "）" +
+    "\n【正确答案】" + (q.type === "choice" ? "ABCD"[q.answer] : JSON.stringify(q.answer)) +
+    "\n【标准解析】" + strip(q.solution) +
+    "\n\n请先指出考点，再一步步推导（公式用 LaTeX）；如果我答错了，分析我的思路可能错在哪；最后给一个防错提醒。";
+}
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; }
+  catch (e) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      const okc = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return okc;
+    } catch (e2) { return false; }
   }
 }
 async function aiExplain(q, userAns, box, btn) {

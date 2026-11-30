@@ -114,6 +114,7 @@ window.addEventListener("error", e => { window.__errors.push(String(e.message) +
         document.querySelector("#submit-btn").click();
         await sleep(60);
         log(!!document.querySelector(".feedback.ok"), "第" + (i + 1) + "题判题反馈正确");
+        if (i === 0) log(!!document.querySelector("#copy-ai-btn"), "复制本题问 AI 教练按钮");
         document.querySelector("#next-btn").click();
         await sleep(60);
       }
